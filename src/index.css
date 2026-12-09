@@ -1,0 +1,528 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+   SEMANTIC THEME TOKENS (10 Curated Modern Institutional Palettes)
+   ============================================================================ */
+:root,
+[data-theme="executive-navy"] {
+  --bg-canvas: #f5f7fb;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f0f4f8;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --accent-primary: #1b365d;
+  --accent-hover: #132847;
+  --accent-soft: #e8eff8;
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(27, 54, 93, 0.14);
+  --orb-2: rgba(59, 130, 246, 0.11);
+  --orb-3: rgba(14, 116, 144, 0.09);
+  --grid-line: rgba(15, 23, 42, 0.055);
+}
+
+[data-theme="midnight-slate"] {
+  --bg-canvas: #0b1120;
+  --bg-surface: #131c31;
+  --bg-surface-muted: #1b2740;
+  --border-subtle: #253351;
+  --border-strong: #36476d;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(59, 130, 246, 0.22);
+  --orb-2: rgba(99, 102, 241, 0.18);
+  --orb-3: rgba(14, 165, 233, 0.14);
+  --grid-line: rgba(148, 163, 184, 0.08);
+}
+
+[data-theme="emerald-scholar"] {
+  --bg-canvas: #f3f7f5;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #ebf3ef;
+  --border-subtle: #d5e4dc;
+  --border-strong: #b9d3c6;
+  --text-primary: #0f2419;
+  --text-secondary: #2d4739;
+  --text-muted: #527060;
+  --accent-primary: #0f5132;
+  --accent-hover: #0a3c24;
+  --accent-soft: #e3f2ea;
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(15, 81, 50, 0.13);
+  --orb-2: rgba(16, 185, 129, 0.1);
+  --orb-3: rgba(180, 130, 60, 0.09);
+  --grid-line: rgba(15, 36, 25, 0.055);
+}
+
+[data-theme="royal-obsidian"] {
+  --bg-canvas: #101217;
+  --bg-surface: #181b22;
+  --bg-surface-muted: #222630;
+  --border-subtle: #2c313f;
+  --border-strong: #3d4354;
+  --text-primary: #f5f5f4;
+  --text-secondary: #d6d3d1;
+  --text-muted: #a8a29e;
+  --accent-primary: #d4a359;
+  --accent-hover: #c18e42;
+  --accent-soft: rgba(212, 163, 89, 0.16);
+  --accent-contrast: #101217;
+  --orb-1: rgba(212, 163, 89, 0.19);
+  --orb-2: rgba(148, 163, 184, 0.13);
+  --orb-3: rgba(180, 120, 48, 0.13);
+  --grid-line: rgba(212, 163, 89, 0.07);
+}
+
+[data-theme="porcelain-cobalt"] {
+  --bg-canvas: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f4f4f5;
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #18181b;
+  --text-secondary: #3f3f46;
+  --text-muted: #71717a;
+  --accent-primary: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(37, 99, 235, 0.12);
+  --orb-2: rgba(14, 165, 233, 0.1);
+  --orb-3: rgba(99, 102, 241, 0.09);
+  --grid-line: rgba(24, 24, 27, 0.05);
+}
+
+[data-theme="crimson-chancellor"] {
+  --bg-canvas: #fbf6f6;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f6ecee;
+  --border-subtle: #e9d5d9;
+  --border-strong: #d7b7be;
+  --text-primary: #261015;
+  --text-secondary: #4e2831;
+  --text-muted: #7b4e58;
+  --accent-primary: #881337;
+  --accent-hover: #6d0e2b;
+  --accent-soft: #fae8ee;
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(136, 19, 55, 0.13);
+  --orb-2: rgba(190, 24, 93, 0.09);
+  --orb-3: rgba(180, 83, 9, 0.08);
+  --grid-line: rgba(38, 16, 21, 0.055);
+}
+
+[data-theme="nordic-aurora"] {
+  --bg-canvas: #f2f8fa;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #e7f2f6;
+  --border-subtle: #cfe3eb;
+  --border-strong: #aecfda;
+  --text-primary: #0c222e;
+  --text-secondary: #264859;
+  --text-muted: #4c7183;
+  --accent-primary: #0f766e;
+  --accent-hover: #0b5d57;
+  --accent-soft: #e0f4f2;
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(15, 118, 110, 0.14);
+  --orb-2: rgba(2, 132, 199, 0.11);
+  --orb-3: rgba(56, 189, 248, 0.1);
+  --grid-line: rgba(12, 34, 46, 0.055);
+}
+
+[data-theme="amber-parchment"] {
+  --bg-canvas: #faf6ef;
+  --bg-surface: #fffdf9;
+  --bg-surface-muted: #f3eadc;
+  --border-subtle: #e5d8c3;
+  --border-strong: #d3bfa0;
+  --text-primary: #261b0f;
+  --text-secondary: #4d3a24;
+  --text-muted: #785f42;
+  --accent-primary: #9a5212;
+  --accent-hover: #7c400d;
+  --accent-soft: #f9ebd8;
+  --accent-contrast: #ffffff;
+  --orb-1: rgba(154, 82, 18, 0.13);
+  --orb-2: rgba(217, 119, 6, 0.1);
+  --orb-3: rgba(120, 113, 108, 0.09);
+  --grid-line: rgba(38, 27, 15, 0.055);
+}
+
+[data-theme="indigo-nocturne"] {
+  --bg-canvas: #0e1026;
+  --bg-surface: #171a38;
+  --bg-surface-muted: #21254c;
+  --border-subtle: #2e3363;
+  --border-strong: #414885;
+  --text-primary: #f1f3ff;
+  --text-secondary: #c8cef0;
+  --text-muted: #939bc8;
+  --accent-primary: #818cf8;
+  --accent-hover: #6366f1;
+  --accent-soft: rgba(129, 140, 248, 0.18);
+  --accent-contrast: #0e1026;
+  --orb-1: rgba(129, 140, 248, 0.22);
+  --orb-2: rgba(56, 189, 248, 0.15);
+  --orb-3: rgba(168, 85, 247, 0.14);
+  --grid-line: rgba(199, 210, 254, 0.075);
+}
+
+[data-theme="graphite-mint"] {
+  --bg-canvas: #0d1514;
+  --bg-surface: #15211f;
+  --bg-surface-muted: #1e2e2b;
+  --border-subtle: #2a3f3b;
+  --border-strong: #3b5752;
+  --text-primary: #ecfdf5;
+  --text-secondary: #c1ddd4;
+  --text-muted: #8ab2a6;
+  --accent-primary: #2dd4bf;
+  --accent-hover: #14b8a6;
+  --accent-soft: rgba(45, 212, 191, 0.16);
+  --accent-contrast: #08201d;
+  --orb-1: rgba(45, 212, 191, 0.2);
+  --orb-2: rgba(16, 185, 129, 0.15);
+  --orb-3: rgba(56, 189, 248, 0.12);
+  --grid-line: rgba(167, 243, 208, 0.075);
+}
+
+/* ============================================================================
+   CURATED FONT PAIRINGS (8 Typography Options)
+   ============================================================================ */
+:root,
+[data-font="editorial"] {
+  --font-display-active: "Fraunces", Georgia, serif;
+  --font-body-active: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="modern-geo"] {
+  --font-display-active: "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body-active: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="executive-sans"] {
+  --font-display-active: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body-active: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="classic-academic"] {
+  --font-display-active: "Playfair Display", Georgia, serif;
+  --font-body-active: "Public Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="diploma-serif"] {
+  --font-display-active: "Cormorant Garamond", Georgia, serif;
+  --font-body-active: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="urban-minimal"] {
+  --font-display-active: "Urbanist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body-active: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="scholarly-book"] {
+  --font-display-active: "Source Serif 4", Georgia, serif;
+  --font-body-active: "Lora", Georgia, serif;
+}
+
+[data-font="editorial-contrast"] {
+  --font-display-active: "Bodoni Moda", Georgia, serif;
+  --font-body-active: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-body-active);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  h1, h2, .font-editorial {
+    font-family: var(--font-display-active);
+  }
+}
+
+/* Semantic Utility Classes backed by active theme CSS variables */
+.theme-canvas {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+.theme-surface {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+.theme-surface-muted {
+  background-color: var(--bg-surface-muted);
+}
+.theme-border {
+  border-color: var(--border-subtle);
+}
+.theme-border-strong {
+  border-color: var(--border-strong);
+}
+.theme-text {
+  color: var(--text-primary);
+}
+.theme-text-secondary {
+  color: var(--text-secondary);
+}
+.theme-muted {
+  color: var(--text-muted);
+}
+.theme-accent-text {
+  color: var(--accent-primary);
+}
+.theme-accent-soft {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+.theme-accent-btn {
+  background-color: var(--accent-primary);
+  color: var(--accent-contrast);
+}
+.theme-accent-btn:hover {
+  background-color: var(--accent-hover);
+}
+.theme-input {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+.theme-input::placeholder {
+  color: var(--text-muted);
+}
+.theme-input:focus {
+  border-color: var(--accent-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   ELEGANT COMPOSITOR-ONLY BACKGROUND ANIMATIONS (7 Animated Modes + None)
+   ============================================================================ */
+@keyframes auroraDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(4%, 6%, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes auroraDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(1.1);
+    opacity: 0.95;
+  }
+}
+
+@keyframes ribbonGlide {
+  0%, 100% {
+    transform: translate3d(-4%, -2%, 0) rotate(-14deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) rotate(-11deg);
+    opacity: 0.72;
+  }
+}
+
+@keyframes gridShimmer {
+  0%, 100% {
+    transform: translate3d(-8%, -6%, 0);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0);
+    opacity: 0.85;
+  }
+}
+
+@keyframes constellationFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(10px, -14px, 0) scale(1.18);
+    opacity: 0.9;
+  }
+}
+
+@keyframes orbitalSpinSlow {
+  0% {
+    transform: translate3d(-50%, -50%, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) rotate(360deg);
+  }
+}
+
+@keyframes orbitalSpinReverse {
+  0% {
+    transform: translate3d(-50%, -50%, 0) rotate(360deg);
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) rotate(0deg);
+  }
+}
+
+@keyframes prismSweep {
+  0%, 100% {
+    transform: translate3d(-6%, 0, 0) skewX(-24deg);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(6%, 0, 0) skewX(-18deg);
+    opacity: 0.7;
+  }
+}
+
+@keyframes waveHorizon {
+  0%, 100% {
+    transform: translate3d(-4%, 0, 0) scaleY(1);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translate3d(4%, -10px, 0) scaleY(1.08);
+    opacity: 0.9;
+  }
+}
+
+@keyframes suspensePulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.14);
+    opacity: 0.12;
+  }
+  100% {
+    transform: scale(1.2);
+    opacity: 0;
+  }
+}
+
+.animate-aurora-a {
+  animation: auroraDriftA 22s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.animate-aurora-b {
+  animation: auroraDriftB 26s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.animate-ribbon {
+  animation: ribbonGlide 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.animate-grid-glow {
+  animation: gridShimmer 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.animate-constellation {
+  animation: constellationFloat 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.animate-orbital-cw {
+  animation: orbitalSpinSlow 52s linear infinite;
+  will-change: transform;
+}
+.animate-orbital-ccw {
+  animation: orbitalSpinReverse 68s linear infinite;
+  will-change: transform;
+}
+.animate-prism {
+  animation: prismSweep 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.animate-wave-horizon {
+  animation: waveHorizon 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+@keyframes masterShieldSlowBlink {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(148, 163, 184, 0);
+  }
+  50% {
+    opacity: 0.2;
+    box-shadow: 0 0 12px 1px var(--accent-soft);
+  }
+}
+
+.animate-suspense-ring {
+  animation: suspensePulseRing 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+.animate-shield-blink {
+  animation: masterShieldSlowBlink 3.6s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora-a,
+  .animate-aurora-b,
+  .animate-ribbon,
+  .animate-grid-glow,
+  .animate-constellation,
+  .animate-orbital-cw,
+  .animate-orbital-ccw,
+  .animate-prism,
+  .animate-wave-horizon,
+  .animate-suspense-ring,
+  .animate-shield-blink {
+    animation: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

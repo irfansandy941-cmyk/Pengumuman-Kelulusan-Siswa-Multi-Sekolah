@@ -1,0 +1,6 @@
+{
+  "name": "Portal Pengumuman Kelulusan Multi-Sekolah",
+  "description": "Platform resmi pengumuman kelulusan multi-sekolah dengan pendaftaran mandiri, isolasi data per sekolah, cetak SKL A4 PDF, serta sinkronisasi hibrida Google Spreadsheet, Google Apps Script, dan Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

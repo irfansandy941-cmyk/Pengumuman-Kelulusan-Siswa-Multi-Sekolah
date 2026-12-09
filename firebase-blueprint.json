@@ -1,0 +1,30 @@
+{
+  "entities": {
+    "SyncSignal": {
+      "title": "SyncSignal",
+      "description": "Lightweight cross-device real-time invalidation signal. Carries no PII or application records; triggers clients to pull fresh deltas from the backend API.",
+      "type": "object",
+      "properties": {
+        "last_updated": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest backend mutation."
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Ephemeral device session identifier so the originating browser ignores its own signal."
+        }
+      },
+      "required": ["last_updated", "updated_by"]
+    }
+  },
+  "firestore": {
+    "/sync_signals/{signalId}": {
+      "schema": { "$ref": "#/entities/SyncSignal" },
+      "description": "Single global signal document (/sync_signals/global) for real-time cross-device delta sync notifications."
+    }
+  }
+}
