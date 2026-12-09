@@ -10,6 +10,9 @@
 import crypto from 'node:crypto';
 import { Pool } from 'pg';
 import type {
+  AppFontId,
+  AppThemeId,
+  BgAnimationId,
   Jenjang,
   LoginMethod,
   PlatformGlobalConfig,
@@ -33,6 +36,7 @@ import {
   parseReleaseDateMs,
   parseStudentRowsFromRawObjects,
   slugifySchoolName,
+  validateAppsScriptUrl,
   validateSafeDocumentUrl,
   validateSafeImageUrl,
   verifyStudentCredentials,
@@ -238,6 +242,9 @@ function defaultGlobalConfig(): PlatformGlobalConfig {
     announcementYear: '2025/2026',
     maintenanceMode: false,
     appLogoUrl: '',
+    themeId: 'executive-navy',
+    fontId: 'editorial',
+    animationId: 'aurora-mesh',
     updatedAt: new Date().toISOString(),
   };
 }
@@ -308,14 +315,6 @@ function futureLocalIso(daysAhead = 7): string {
 }
 
 export const handler = async (event: NetlifyEvent): Promise<NetlifyResponse> => {
-  if (!hasPostgresEnv()) {
-    return jsonResponse(503, {
-      ok: false,
-      fallback: true,
-      error: 'Konfigurasi database PostgreSQL (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME) belum diatur.',
-    });
-  }
-
   const method = (event.httpMethod || 'GET').toUpperCase();
   const route = normalizeRoute(event.path);
   const qs = event.queryStringParameters || {};
@@ -329,6 +328,140 @@ export const handler = async (event: NetlifyEvent): Promise<NetlifyResponse> => 
     } catch {
       return jsonResponse(400, { ok: false, error: 'Format payload JSON tidak valid.' });
     }
+  }
+
+  // =========================================================================
+  // STATELESS SERVERLESS PROXY ROUTES (Work on Netlify even without DB_HOST)
+  // =========================================================================
+  if (route === '/super-admin/test-apps-script' && method === 'POST') {
+    const authHeader = getHeader(event.headers, 'authorization');
+    if (!authHeader.startsWith('Bearer ') || authHeader.slice(7).trim().length < 6) {
+      return jsonResponse(401, { ok: false, error: 'Sesi Super Admin diperlukan untuk menguji koneksi Apps Script.' });
+    }
+    if (hasPostgresEnv()) {
+      const session = getSessionFromEvent(event);
+      if (!session || session.role !== 'super_admin') {
+        return jsonResponse(403, { ok: false, error: 'Akses ditolak. Hanya Super Admin yang dapat menguji koneksi.' });
+      }
+    }
+
+    const targetUrl = String(body.appsScriptUrl || '').trim();
+    const check = validateAppsScriptUrl(targetUrl);
+    if (!check.valid) {
+      return jsonResponse(400, { ok: false, error: check.reason || 'URL Apps Script tidak valid.' });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12_000);
+    try {
+      const healthUrl = new URL(targetUrl);
+      healthUrl.searchParams.set('action', 'health');
+      const resp = await fetch(healthUrl.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        return jsonResponse(502, {
+          ok: false,
+          error: `Endpoint Google Apps Script merespons HTTP ${resp.status}. Pastikan Web App di-deploy dengan akses "Anyone" (Siapa saja).`,
+        });
+      }
+      const rawText = await resp.text();
+      let remoteResponse: unknown = { raw: rawText.slice(0, 500) };
+      try {
+        remoteResponse = JSON.parse(rawText);
+      } catch {
+        if (rawText.toLowerCase().includes('accounts.google.com') || rawText.toLowerCase().includes('servicelogin')) {
+          return jsonResponse(502, {
+            ok: false,
+            error: 'Apps Script meminta login Google. Ubah pengaturan Deploy Web App menjadi "Who has access: Anyone".',
+          });
+        }
+      }
+      return jsonResponse(200, { ok: true, remoteResponse });
+    } catch (err) {
+      return jsonResponse(502, {
+        ok: false,
+        error: `Koneksi Apps Script gagal: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  const drivePhotoMatch = /^\/public\/drive-photo\/([a-zA-Z0-9_-]{10,80})$/.exec(route);
+  if (drivePhotoMatch && method === 'GET') {
+    const fileId = drivePhotoMatch[1];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const upstream = await fetch(`https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w640`, {
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      if (!upstream.ok) {
+        return jsonResponse(404, { ok: false, error: 'Foto tidak ditemukan atau belum dibagikan publik.' });
+      }
+      const ct = upstream.headers.get('content-type') || 'image/jpeg';
+      if (!ct.startsWith('image/')) {
+        return jsonResponse(404, { ok: false, error: 'Berkas Drive bukan gambar publik.' });
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return {
+        statusCode: 200,
+        headers: {
+          'Content-Type': ct,
+          'Cache-Control': 'public, max-age=3600',
+        },
+        body: buf.toString('base64'),
+        isBase64Encoded: true,
+      };
+    } catch {
+      return jsonResponse(502, { ok: false, error: 'Gagal memuat foto dari Google Drive.' });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  const driveSklMatch = /^\/public\/drive-skl\/([a-zA-Z0-9_-]{10,80})$/.exec(route);
+  if (driveSklMatch && method === 'GET') {
+    const fileId = driveSklMatch[1];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const upstream = await fetch(
+        `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`,
+        { redirect: 'follow', signal: controller.signal },
+      );
+      if (!upstream.ok) {
+        return jsonResponse(404, { ok: false, error: 'Dokumen SKL PDF tidak ditemukan atau belum publik.' });
+      }
+      const ct = upstream.headers.get('content-type') || 'application/pdf';
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return {
+        statusCode: 200,
+        headers: {
+          'Content-Type': ct.includes('pdf') ? 'application/pdf' : 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="SKL_${fileId}.pdf"`,
+          'Cache-Control': 'no-store',
+        },
+        body: buf.toString('base64'),
+        isBase64Encoded: true,
+      };
+    } catch {
+      return jsonResponse(502, { ok: false, error: 'Gagal mengunduh berkas SKL dari Google Drive.' });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  if (!hasPostgresEnv()) {
+    return jsonResponse(503, {
+      ok: false,
+      fallback: true,
+      error: 'Konfigurasi database PostgreSQL (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME) belum diatur.',
+    });
   }
 
   try {
@@ -373,6 +506,9 @@ export const handler = async (event: NetlifyEvent): Promise<NetlifyResponse> => 
           appLogoUrl: config.appLogoUrl || '',
           announcementYear: config.announcementYear,
           maintenanceMode: config.maintenanceMode,
+          themeId: config.themeId || 'executive-navy',
+          fontId: config.fontId || 'editorial',
+          animationId: config.animationId || 'aurora-mesh',
           updatedAt: config.updatedAt,
         },
       });
@@ -388,7 +524,31 @@ export const handler = async (event: NetlifyEvent): Promise<NetlifyResponse> => 
         appLogoUrl: config.appLogoUrl || '',
         announcementYear: config.announcementYear,
         maintenanceMode: config.maintenanceMode,
+        themeId: config.themeId || 'executive-navy',
+        fontId: config.fontId || 'editorial',
+        animationId: config.animationId || 'aurora-mesh',
+        updatedAt: config.updatedAt,
       });
+    }
+
+    if (route === '/appearance' && method === 'PUT') {
+      const session = getSessionFromEvent(event);
+      if (!session || (session.role !== 'super_admin' && session.role !== 'school_admin')) {
+        return jsonResponse(401, { ok: false, error: 'Sesi admin diperlukan untuk menyimpan tampilan.' });
+      }
+      const { config } = await getGlobalConfigRow(pool);
+      const nextCfg: PlatformGlobalConfig = {
+        ...config,
+        themeId: (typeof body.themeId === 'string' && body.themeId.trim() ? body.themeId.trim() : config.themeId || 'executive-navy') as AppThemeId,
+        fontId: (typeof body.fontId === 'string' && body.fontId.trim() ? body.fontId.trim() : config.fontId || 'editorial') as AppFontId,
+        animationId: (typeof body.animationId === 'string' && body.animationId.trim() ? body.animationId.trim() : config.animationId || 'aurora-mesh') as BgAnimationId,
+        updatedAt: new Date().toISOString(),
+      };
+      await pool.query(
+        `UPDATE portal_global_config SET config = $1::jsonb, updated_at = NOW() WHERE id = 'global'`,
+        [JSON.stringify(nextCfg)],
+      );
+      return jsonResponse(200, { ok: true, globalConfig: nextCfg });
     }
 
     if (route === '/public/schools' && method === 'GET') {
@@ -1200,6 +1360,9 @@ export const handler = async (event: NetlifyEvent): Promise<NetlifyResponse> => 
           announcementYear: String(body.announcementYear ?? config.announcementYear).trim() || '2025/2026',
           maintenanceMode: Boolean(body.maintenanceMode),
           appLogoUrl: appLogoUrl.slice(0, 260_000),
+          themeId: (typeof body.themeId === 'string' && body.themeId.trim() ? body.themeId.trim() : config.themeId || 'executive-navy') as AppThemeId,
+          fontId: (typeof body.fontId === 'string' && body.fontId.trim() ? body.fontId.trim() : config.fontId || 'editorial') as AppFontId,
+          animationId: (typeof body.animationId === 'string' && body.animationId.trim() ? body.animationId.trim() : config.animationId || 'aurora-mesh') as BgAnimationId,
           updatedAt: new Date().toISOString(),
         };
         await pool.query(

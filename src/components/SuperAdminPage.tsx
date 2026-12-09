@@ -26,8 +26,19 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import { portalApi } from '../lib/api';
-import { FIREBASE_PUBLIC_SUMMARY, subscribeSyncSignal } from '../lib/firebase';
+import {
+  FIREBASE_PUBLIC_SUMMARY,
+  googleSignIn,
+  initGoogleAuth,
+  logoutGoogle,
+  subscribeSyncSignal,
+} from '../lib/firebase';
+import {
+  mirrorSchoolToCloud,
+  savePortalPublicConfigToCloud,
+} from '../lib/firestoreSync';
 import { RoleGuard } from '../middleware/roleGuard';
 import {
   FIRESTORE_SCHEMA_DOCS,
@@ -57,6 +68,7 @@ import {
   type ActionLoaderState,
 } from './ActionLoadingOverlay';
 import { AppearancePanel } from './AppearancePanel';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import { PasswordInput } from './PasswordInput';
 
 interface SuperAdminPageProps {
@@ -165,6 +177,48 @@ export function SuperAdminPage({
   const [savingConfig, setSavingConfig] = useState(false);
   const [testingGas, setTestingGas] = useState(false);
   const [copiedDocKey, setCopiedDocKey] = useState<string | null>(null);
+  const [cloudUser, setCloudUser] = useState<FirebaseUser | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  useEffect(() => {
+    const unsub = initGoogleAuth((u) => setCloudUser(u));
+    return unsub;
+  }, []);
+
+  const handleConnectCloudSync = async () => {
+    setCloudSyncing(true);
+    setBanner(null);
+    try {
+      const { user } = await googleSignIn();
+      setCloudUser(user);
+      await savePortalPublicConfigToCloud(globalConfig);
+      for (const sc of schools) {
+        await mirrorSchoolToCloud(sc);
+      }
+      setBanner({
+        type: 'success',
+        text: `Sinkronisasi Cloud Firebase aktif (${user.email || 'Google'}). Konfigurasi, tampilan, logo, dan ${schools.length} sekolah tersinkron otomatis ke semua perangkat.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menghubungkan akun Google untuk sinkronisasi Cloud.',
+      });
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleDisconnectCloudSync = async () => {
+    setCloudSyncing(true);
+    try {
+      await logoutGoogle();
+      setCloudUser(null);
+      setBanner({ type: 'success', text: 'Sesi akun Google Cloud ditutup.' });
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -1236,31 +1290,49 @@ export function SuperAdminPage({
                     </div>
                   </div>
 
-                  <div className="theme-surface border theme-border rounded-2xl p-6">
+                  <div className="theme-surface border theme-border rounded-2xl p-6 space-y-4">
                     <h2 className="font-editorial text-lg font-semibold theme-text pb-3 border-b theme-border">
-                      Firebase Firestore Terhubung
+                      Sinkronisasi Cloud Firebase Lintas Perangkat
                     </h2>
-                  <dl className="mt-4 divide-y divide-[var(--border-subtle)] text-xs">
-                    <div className="py-2.5 flex justify-between gap-4">
-                      <dt className="theme-muted">Project ID</dt>
-                      <dd className="font-mono theme-text">{FIREBASE_PUBLIC_SUMMARY.projectId}</dd>
-                    </div>
-                    <div className="py-2.5 flex justify-between gap-4">
-                      <dt className="theme-muted">Database ID</dt>
-                      <dd className="font-mono theme-text truncate max-w-[180px]">
-                        {FIREBASE_PUBLIC_SUMMARY.firestoreDatabaseId}
-                      </dd>
-                    </div>
-                    <div className="py-2.5 flex justify-between gap-4">
-                      <dt className="theme-muted">Auth Domain</dt>
-                      <dd className="font-mono theme-text truncate max-w-[180px]">
-                        {FIREBASE_PUBLIC_SUMMARY.authDomain}
-                      </dd>
-                    </div>
-                  </dl>
-                  <p className="mt-4 text-xs theme-muted leading-relaxed">
-                    Seluruh data tersinkronisasi secara otomatis di latar belakang tanpa memerlukan login ulang database.
-                  </p>
+                    <dl className="divide-y divide-[var(--border-subtle)] text-xs">
+                      <div className="py-2 flex justify-between gap-4">
+                        <dt className="theme-muted">Project ID</dt>
+                        <dd className="font-mono theme-text">{FIREBASE_PUBLIC_SUMMARY.projectId}</dd>
+                      </div>
+                      <div className="py-2 flex justify-between gap-4">
+                        <dt className="theme-muted">Database ID</dt>
+                        <dd className="font-mono theme-text truncate max-w-[180px]">
+                          {FIREBASE_PUBLIC_SUMMARY.firestoreDatabaseId}
+                        </dd>
+                      </div>
+                    </dl>
+                    <p className="text-xs theme-muted leading-relaxed">
+                      Hubungkan akun Google Anda untuk menyinkronkan tema, font, animasi latar, logo aplikasi, dan data sekolah secara real-time ke seluruh perangkat.
+                    </p>
+                    {cloudUser ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl theme-surface-muted border theme-border">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold theme-text truncate">
+                            {cloudUser.displayName || cloudUser.email}
+                          </p>
+                          <p className="text-[11px] theme-muted truncate">{cloudUser.email}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={cloudSyncing}
+                          onClick={() => void handleDisconnectCloudSync()}
+                          className="px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:underline shrink-0"
+                        >
+                          Putuskan
+                        </button>
+                      </div>
+                    ) : (
+                      <GoogleSignInButton
+                        label={cloudSyncing ? 'Menyinkronkan...' : 'Hubungkan Cloud Firebase (Google)'}
+                        disabled={cloudSyncing}
+                        onClick={() => void handleConnectCloudSync()}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
@@ -1486,7 +1558,7 @@ export function SuperAdminPage({
                     Pengaturan Tema, Font & Animasi Latar
                   </h2>
                 </div>
-                <AppearancePanel />
+                <AppearancePanel authToken={token} />
               </div>
             )}
           </section>

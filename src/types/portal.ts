@@ -179,6 +179,9 @@ export interface PlatformGlobalConfig {
   announcementYear: string;
   maintenanceMode: boolean;
   appLogoUrl?: string;
+  themeId?: AppThemeId;
+  fontId?: AppFontId;
+  animationId?: BgAnimationId;
   updatedAt: string;
 }
 
@@ -228,6 +231,9 @@ export interface DeltaSyncResponse {
     appLogoUrl: string;
     announcementYear: string;
     maintenanceMode: boolean;
+    themeId?: AppThemeId;
+    fontId?: AppFontId;
+    animationId?: BgAnimationId;
     updatedAt: string;
   };
 }

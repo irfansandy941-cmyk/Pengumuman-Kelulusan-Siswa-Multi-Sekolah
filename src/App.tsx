@@ -6,9 +6,10 @@ import { SchoolRegistrationPage } from './components/SchoolRegistrationPage';
 import { StudentPortalPage } from './components/StudentPortalPage';
 import { SuperAdminPage } from './components/SuperAdminPage';
 import { TopBar, type PortalRoute } from './components/TopBar';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { portalApi } from './lib/api';
 import { subscribeSyncSignal } from './lib/firebase';
+import { subscribePortalPublicConfig } from './lib/firestoreSync';
 
 interface ParsedPath {
   route: PortalRoute;
@@ -73,6 +74,7 @@ function useAutoCurrentYear(): number {
 }
 
 function PortalShell() {
+  const { applyRemoteAppearance } = useAppTheme();
   const [locationState, setLocationState] = useState<ParsedPath>(() =>
     parseLocation(window.location.pathname, window.location.search),
   );
@@ -89,8 +91,16 @@ function PortalShell() {
       portalApi
         .getPublicConfig()
         .then((res) => {
-          if (active && typeof res.appLogoUrl === 'string') {
+          if (!active) return;
+          if (typeof res.appLogoUrl === 'string') {
             setAppLogoUrl(res.appLogoUrl);
+          }
+          if (res.themeId || res.fontId || res.animationId) {
+            applyRemoteAppearance({
+              themeId: res.themeId,
+              fontId: res.fontId,
+              animationId: res.animationId,
+            });
           }
         })
         .catch(() => {
@@ -98,14 +108,38 @@ function PortalShell() {
         });
     };
     loadConfig();
-    const unsub = subscribeSyncSignal(() => {
+
+    // Real-time cloud appearance & app logo listener via Firebase Firestore
+    const unsubCloudConfig = subscribePortalPublicConfig((cloudCfg) => {
+      if (!active) return;
+      if (typeof cloudCfg.appLogoUrl === 'string' && cloudCfg.appLogoUrl) {
+        setAppLogoUrl(cloudCfg.appLogoUrl);
+      }
+      applyRemoteAppearance({
+        themeId: cloudCfg.themeId,
+        fontId: cloudCfg.fontId,
+        animationId: cloudCfg.animationId,
+      });
+    });
+
+    const unsubSignal = subscribeSyncSignal(() => {
       if (active) loadConfig();
     });
+
+    const onVisibility = () => {
+      if (active && document.visibilityState === 'visible') {
+        loadConfig();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       active = false;
-      unsub();
+      unsubCloudConfig();
+      unsubSignal();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [applyRemoteAppearance]);
 
   useEffect(() => {
     const onPopState = () => {

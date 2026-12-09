@@ -405,6 +405,9 @@ app.get('/api/sync', (req: Request, res: Response) => {
       appLogoUrl: globalConfig.appLogoUrl || '',
       announcementYear: globalConfig.announcementYear,
       maintenanceMode: globalConfig.maintenanceMode,
+      themeId: globalConfig.themeId || 'executive-navy',
+      fontId: globalConfig.fontId || 'editorial',
+      animationId: globalConfig.animationId || 'aurora-mesh',
       updatedAt: globalConfig.updatedAt,
     },
   });
@@ -690,7 +693,34 @@ app.get('/api/public/config', (_req: Request, res: Response) => {
     appLogoUrl: globalConfig.appLogoUrl || '',
     announcementYear: globalConfig.announcementYear,
     maintenanceMode: globalConfig.maintenanceMode,
+    themeId: globalConfig.themeId || 'executive-navy',
+    fontId: globalConfig.fontId || 'editorial',
+    animationId: globalConfig.animationId || 'aurora-mesh',
+    updatedAt: globalConfig.updatedAt,
   });
+});
+
+app.put('/api/appearance', (req: AuthenticatedRequest, res: Response) => {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ ok: false, error: 'Sesi admin diperlukan untuk menyimpan tampilan.' });
+    return;
+  }
+  const session = verifySessionToken(authHeader.slice(7).trim());
+  if (!session || (session.role !== 'super_admin' && session.role !== 'school_admin')) {
+    res.status(403).json({ ok: false, error: 'Akses tidak valid untuk mengubah tampilan.' });
+    return;
+  }
+  const b = req.body || {};
+  globalConfig = {
+    ...globalConfig,
+    themeId: typeof b.themeId === 'string' && b.themeId.trim() ? b.themeId.trim() : globalConfig.themeId || 'executive-navy',
+    fontId: typeof b.fontId === 'string' && b.fontId.trim() ? b.fontId.trim() : globalConfig.fontId || 'editorial',
+    animationId: typeof b.animationId === 'string' && b.animationId.trim() ? b.animationId.trim() : globalConfig.animationId || 'aurora-mesh',
+    updatedAt: new Date().toISOString(),
+  };
+  persistStore();
+  res.json({ ok: true, globalConfig });
 });
 
 app.get('/api/public/drive-photo/:fileId', async (req: Request, res: Response) => {
@@ -1784,6 +1814,7 @@ app.put('/api/super-admin/global-config', requireRole('super_admin'), (req: Auth
     return;
   }
   globalConfig = {
+    ...globalConfig,
     defaultAppsScriptUrl: defaultAppsScriptUrl.slice(0, 400),
     templateSpreadsheetUrl: String(b.templateSpreadsheetUrl ?? globalConfig.templateSpreadsheetUrl)
       .trim()
@@ -1791,6 +1822,9 @@ app.put('/api/super-admin/global-config', requireRole('super_admin'), (req: Auth
     announcementYear: String(b.announcementYear ?? globalConfig.announcementYear).trim().slice(0, 20) || '2025/2026',
     maintenanceMode: Boolean(b.maintenanceMode),
     appLogoUrl: appLogoUrl.slice(0, 260_000),
+    themeId: typeof b.themeId === 'string' && b.themeId.trim() ? b.themeId.trim() : globalConfig.themeId || 'executive-navy',
+    fontId: typeof b.fontId === 'string' && b.fontId.trim() ? b.fontId.trim() : globalConfig.fontId || 'editorial',
+    animationId: typeof b.animationId === 'string' && b.animationId.trim() ? b.animationId.trim() : globalConfig.animationId || 'aurora-mesh',
     updatedAt: new Date().toISOString(),
   };
   persistStore();

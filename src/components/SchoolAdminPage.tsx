@@ -48,6 +48,11 @@ import {
   subscribeSyncSignal,
 } from '../lib/firebase';
 import {
+  deleteStudentFromCloud,
+  mirrorSchoolToCloud,
+  mirrorStudentsToCloud,
+} from '../lib/firestoreSync';
+import {
   getSpreadsheetMeta,
   listDriveFilesInFolder,
   listUserSpreadsheets,
@@ -523,6 +528,7 @@ export function SchoolAdminPage({
         const updatedList = students.map((s) => (s.studentId === editingId ? res.student : s));
         setStudents(updatedList);
         setStats(res.stats);
+        if (school) void mirrorStudentsToCloud(school, [res.student]);
         setBannerMsg({
           type: 'success',
           text: `Data siswa ${res.student.name} diperbarui & tersinkronisasi otomatis.`,
@@ -543,6 +549,7 @@ export function SchoolAdminPage({
         const updatedList = [...students, res.student];
         setStudents(updatedList);
         setStats(res.stats);
+        if (school) void mirrorStudentsToCloud(school, [res.student]);
         setBannerMsg({
           type: 'success',
           text: `Siswa ${res.student.name} ditambahkan & tersinkronisasi otomatis.`,
@@ -573,6 +580,7 @@ export function SchoolAdminPage({
       const updatedList = students.filter((item) => item.studentId !== st.studentId);
       setStudents(updatedList);
       setStats(res.stats);
+      if (school) void deleteStudentFromCloud(school.schoolId, st);
       setBannerMsg({ type: 'success', text: `Data ${st.name} dihapus & tersinkronisasi otomatis.` });
     } catch (err) {
       setBannerMsg({ type: 'error', text: err instanceof Error ? err.message : 'Gagal menghapus siswa.' });
@@ -597,6 +605,8 @@ export function SchoolAdminPage({
       setStudents(res.students);
       setStats(res.stats);
       setSyncLogs((prev) => [res.log, ...prev]);
+      if (school) void mirrorStudentsToCloud(school, res.students);
+      if (school) void mirrorStudentsToCloud(school, res.students);
       setBannerMsg({
         type: 'success',
         text: `Impor & sinkronisasi otomatis selesai: ${res.importedCount} data siswa diperbarui${res.errors.length ? ` (${res.errors.length} baris dilewati)` : ''}.`,
@@ -618,9 +628,13 @@ export function SchoolAdminPage({
       setGoogleUser(user);
       const sheets = await listUserSpreadsheets(accessToken);
       setUserSpreadsheets(sheets);
+      if (school) {
+        void mirrorSchoolToCloud(school);
+        if (students.length > 0) void mirrorStudentsToCloud(school, students);
+      }
       setBannerMsg({
         type: 'success',
-        text: `Akun Google ${user.email || ''} berhasil terhubung untuk Google Sheets & Google Drive.`,
+        text: `Akun Google ${user.email || ''} berhasil terhubung untuk Google Sheets, Drive & sinkronisasi Cloud Firebase.`,
       });
     } catch (err) {
       setBannerMsg({
@@ -963,6 +977,8 @@ export function SchoolAdminPage({
       setStats(res.stats);
       setSchool(res.school);
       setSyncLogs((prev) => [res.log, ...prev]);
+      void mirrorStudentsToCloud(res.school, res.students);
+      void mirrorStudentsToCloud(res.school, res.students);
       setDriveSklResult({
         matchedCount: res.matchedCount,
         totalDriveFiles: res.totalDriveFiles,
@@ -2759,7 +2775,7 @@ export function SchoolAdminPage({
                         Pengaturan Tema, Font & Animasi Latar
                       </h2>
                     </div>
-                    <AppearancePanel />
+                    <AppearancePanel authToken={token} />
                   </div>
                 )}
 

@@ -5,6 +5,9 @@
  * seluruh permintaan langsung diproses oleh server.ts.
  */
 import type {
+  AppFontId,
+  AppThemeId,
+  BgAnimationId,
   Jenjang,
   LoginMethod,
   PlatformGlobalConfig,
@@ -30,6 +33,7 @@ import {
   parseReleaseDateMs,
   parseStudentRowsFromRawObjects,
   slugifySchoolName,
+  validateAppsScriptUrl,
   validateSafeDocumentUrl,
   validateSafeImageUrl,
   verifyStudentCredentials,
@@ -62,6 +66,10 @@ function defaultSnapshot(): LocalStoreSnapshot {
       templateSpreadsheetUrl: 'https://docs.google.com/spreadsheets/',
       announcementYear: '2025/2026',
       maintenanceMode: false,
+      appLogoUrl: '',
+      themeId: 'executive-navy',
+      fontId: 'editorial',
+      animationId: 'aurora-mesh',
       updatedAt: new Date().toISOString(),
     },
   };
@@ -192,7 +200,27 @@ export async function handleLocalFallbackRequest<T>(
       appLogoUrl: store.globalConfig.appLogoUrl || '',
       announcementYear: store.globalConfig.announcementYear,
       maintenanceMode: store.globalConfig.maintenanceMode,
+      themeId: store.globalConfig.themeId || 'executive-navy',
+      fontId: store.globalConfig.fontId || 'editorial',
+      animationId: store.globalConfig.animationId || 'aurora-mesh',
+      updatedAt: store.globalConfig.updatedAt,
     } as T;
+  }
+
+  if (pathname === '/api/appearance' && method === 'PUT') {
+    const authSession = parseLocalToken(bearerToken);
+    if (!authSession || (authSession.role !== 'super_admin' && authSession.role !== 'school_admin')) {
+      throw new Error('Sesi admin diperlukan untuk menyimpan tampilan.');
+    }
+    store.globalConfig = {
+      ...store.globalConfig,
+      themeId: (typeof body.themeId === 'string' && body.themeId.trim() ? body.themeId.trim() : store.globalConfig.themeId || 'executive-navy') as AppThemeId,
+      fontId: (typeof body.fontId === 'string' && body.fontId.trim() ? body.fontId.trim() : store.globalConfig.fontId || 'editorial') as AppFontId,
+      animationId: (typeof body.animationId === 'string' && body.animationId.trim() ? body.animationId.trim() : store.globalConfig.animationId || 'aurora-mesh') as BgAnimationId,
+      updatedAt: new Date().toISOString(),
+    };
+    saveStore(store);
+    return { ok: true, globalConfig: store.globalConfig } as T;
   }
 
   if (pathname === '/api/public/schools' && method === 'GET') {
@@ -231,6 +259,9 @@ export async function handleLocalFallbackRequest<T>(
         appLogoUrl: store.globalConfig.appLogoUrl || '',
         announcementYear: store.globalConfig.announcementYear,
         maintenanceMode: store.globalConfig.maintenanceMode,
+        themeId: store.globalConfig.themeId || 'executive-navy',
+        fontId: store.globalConfig.fontId || 'editorial',
+        animationId: store.globalConfig.animationId || 'aurora-mesh',
         updatedAt: store.globalConfig.updatedAt,
       },
     } as T;
@@ -919,12 +950,68 @@ export async function handleLocalFallbackRequest<T>(
         announcementYear: String(body.announcementYear ?? store.globalConfig.announcementYear).trim() || '2025/2026',
         maintenanceMode: Boolean(body.maintenanceMode),
         appLogoUrl: appLogoUrl.slice(0, 260_000),
+        themeId: (typeof body.themeId === 'string' && body.themeId.trim() ? body.themeId.trim() : store.globalConfig.themeId || 'executive-navy') as AppThemeId,
+        fontId: (typeof body.fontId === 'string' && body.fontId.trim() ? body.fontId.trim() : store.globalConfig.fontId || 'editorial') as AppFontId,
+        animationId: (typeof body.animationId === 'string' && body.animationId.trim() ? body.animationId.trim() : store.globalConfig.animationId || 'aurora-mesh') as BgAnimationId,
         updatedAt: new Date().toISOString(),
       };
       saveStore(store);
       return { ok: true, globalConfig: store.globalConfig } as T;
     }
+
+    if (pathname === '/api/super-admin/test-apps-script' && method === 'POST') {
+      const targetUrl = String(body.appsScriptUrl || store.globalConfig.defaultAppsScriptUrl || '').trim();
+      const check = validateAppsScriptUrl(targetUrl);
+      if (!check.valid) {
+        throw new Error(check.reason || 'URL Web App Google Apps Script tidak valid.');
+      }
+
+      const healthUrl = new URL(targetUrl);
+      healthUrl.searchParams.set('action', 'health');
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+      try {
+        const resp = await fetch(healthUrl.toString(), {
+          method: 'GET',
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+        if (!resp.ok) {
+          throw new Error(`Endpoint Apps Script merespons HTTP ${resp.status}. Pastikan akses Deploy disetel ke "Anyone".`);
+        }
+        const rawText = await resp.text();
+        let remoteResponse: unknown = { status: 'ok', raw: rawText.slice(0, 300) };
+        try {
+          remoteResponse = JSON.parse(rawText);
+        } catch {
+          if (rawText.toLowerCase().includes('accounts.google.com') || rawText.toLowerCase().includes('servicelogin')) {
+            throw new Error('Apps Script meminta login Google. Ubah pengaturan Deploy menjadi "Who has access: Anyone".');
+          }
+        }
+        return { ok: true, remoteResponse } as T;
+      } catch (err) {
+        if (err instanceof TypeError) {
+          // CORS-restricted direct browser request: verify reachability via no-cors probe
+          try {
+            await fetch(healthUrl.toString(), { method: 'GET', mode: 'no-cors', redirect: 'follow' });
+            return {
+              ok: true,
+              remoteResponse: {
+                ok: true,
+                mode: 'direct-probe',
+                note: 'Endpoint Apps Script dapat dijangkau langsung dari browser.',
+              },
+            } as T;
+          } catch {
+            throw new Error('Gagal menjangkau endpoint Google Apps Script. Periksa URL Web App dan koneksi internet Anda.');
+          }
+        }
+        throw err instanceof Error ? err : new Error('Pengujian koneksi Apps Script gagal.');
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    }
   }
 
-  throw new Error('Layanan tidak tersedia pada mode statis.');
+  throw new Error('Endpoint tidak ditemukan.');
 }

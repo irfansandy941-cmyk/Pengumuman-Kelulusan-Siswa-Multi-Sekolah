@@ -16,12 +16,74 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'tamtowiyahya65@gmail.com'
+      );
+    }
+
     function incoming() {
       return request.resource.data;
     }
 
     function existing() {
       return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 2 &&
+        id.size() <= 80 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(key) {
+      return key is string && key.matches('^[a-f0-9]{64}$');
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    function schoolParent(schoolId) {
+      return get(/databases/$(database)/documents/portal_schools/$(schoolId)).data;
+    }
+
+    function schoolParentExists(schoolId) {
+      return exists(/databases/$(database)/documents/portal_schools/$(schoolId));
+    }
+
+    function isSchoolOwnerOrAdmin(schoolId) {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        (schoolParentExists(schoolId) && schoolParent(schoolId).ownerUid == request.auth.uid)
+      );
+    }
+
+    function isSchoolApproved(schoolId) {
+      return schoolParentExists(schoolId) && schoolParent(schoolId).status == 'Approved';
+    }
+
+    function isSchoolOpenForStudents(schoolId) {
+      return schoolParentExists(schoolId) &&
+        schoolParent(schoolId).status == 'Approved' &&
+        schoolParent(schoolId).isReleaseLocked == false;
+    }
+
+    // --- Entity Validators ---
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid == uid &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.role in ['super_admin', 'school_admin'] &&
+        data.createdAt is timestamp && data.createdAt == request.time;
     }
 
     function isValidSyncSignal(data) {
@@ -35,8 +97,346 @@ service cloud.firestore {
         data.updated_by.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // --- Signal-Only Collection: /sync_signals/{signalId} ---
-    // Carries ONLY a lightweight invalidation signal (no PII or app records).
+    function isValidPortalPublicConfig(data) {
+      return data.keys().hasAll([
+          'appLogoUrl', 'announcementYear', 'maintenanceMode',
+          'themeId', 'fontId', 'animationId', 'defaultAppsScriptUrl', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appLogoUrl', 'announcementYear', 'maintenanceMode',
+          'themeId', 'fontId', 'animationId', 'defaultAppsScriptUrl', 'updatedAt'
+        ]) &&
+        data.appLogoUrl is string && data.appLogoUrl.size() <= 260000 &&
+        data.announcementYear is string && data.announcementYear.size() >= 1 && data.announcementYear.size() <= 20 &&
+        data.maintenanceMode is bool &&
+        data.themeId is string && data.themeId.matches('^[a-z0-9\\-]{2,40}$') &&
+        data.fontId is string && data.fontId.matches('^[a-z0-9\\-]{2,40}$') &&
+        data.animationId is string && data.animationId.matches('^[a-z0-9\\-]{2,40}$') &&
+        data.defaultAppsScriptUrl is string && data.defaultAppsScriptUrl.size() <= 400 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPortalSchool(data) {
+      return data.keys().hasAll([
+          'schoolId', 'slug', 'name', 'jenjang', 'npsn', 'address', 'city', 'province',
+          'principalName', 'principalNip', 'status', 'timezone', 'releaseAt',
+          'isReleaseLocked', 'loginMethod', 'sklMode', 'sklDriveFolderUrl',
+          'letterHeaderTitle', 'letterHeaderSubtitle', 'letterNumberPrefix',
+          'letterCity', 'signerTitle', 'passMessage', 'failMessage', 'pendingMessage',
+          'ownerUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'slug', 'name', 'jenjang', 'npsn', 'address', 'city', 'province',
+          'principalName', 'principalNip', 'status', 'timezone', 'releaseAt',
+          'isReleaseLocked', 'loginMethod', 'sklMode', 'sklDriveFolderUrl',
+          'letterHeaderTitle', 'letterHeaderSubtitle', 'letterNumberPrefix',
+          'letterCity', 'signerTitle', 'passMessage', 'failMessage', 'pendingMessage',
+          'ownerUid', 'updatedAt'
+        ]) &&
+        isValidId(data.schoolId) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        data.jenjang in ['SD/MI', 'SMP/MTs', 'SMA/MA', 'SMK'] &&
+        data.npsn is string && data.npsn.size() >= 4 && data.npsn.size() <= 12 &&
+        data.address is string && data.address.size() <= 240 &&
+        data.city is string && data.city.size() <= 100 &&
+        data.province is string && data.province.size() <= 100 &&
+        data.principalName is string && data.principalName.size() <= 120 &&
+        data.principalNip is string && data.principalNip.size() <= 40 &&
+        data.status in ['Pending', 'Approved', 'Suspended'] &&
+        data.timezone in ['WIB', 'WITA', 'WIT'] &&
+        data.releaseAt is string && data.releaseAt.size() <= 40 &&
+        data.isReleaseLocked is bool &&
+        data.loginMethod in ['dob', 'token', 'both'] &&
+        data.sklMode in ['auto', 'drive'] &&
+        data.sklDriveFolderUrl is string && data.sklDriveFolderUrl.size() <= 400 &&
+        data.letterHeaderTitle is string && data.letterHeaderTitle.size() <= 180 &&
+        data.letterHeaderSubtitle is string && data.letterHeaderSubtitle.size() <= 240 &&
+        data.letterNumberPrefix is string && data.letterNumberPrefix.size() <= 80 &&
+        data.letterCity is string && data.letterCity.size() <= 100 &&
+        data.signerTitle is string && data.signerTitle.size() <= 100 &&
+        data.passMessage is string && data.passMessage.size() <= 500 &&
+        data.failMessage is string && data.failMessage.size() <= 500 &&
+        data.pendingMessage is string && data.pendingMessage.size() <= 500 &&
+        data.ownerUid is string && data.ownerUid.size() >= 2 && data.ownerUid.size() <= 128 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSchoolAsset(data, schoolId, assetId) {
+      return data.keys().hasAll(['schoolId', 'ownerUid', 'assetType', 'dataUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'ownerUid', 'assetType', 'dataUrl', 'updatedAt']) &&
+        data.schoolId == schoolId &&
+        data.ownerUid is string && data.ownerUid.size() >= 2 && data.ownerUid.size() <= 128 &&
+        data.assetType == assetId &&
+        data.assetType in ['logo', 'regionalLogo', 'signature', 'stamp'] &&
+        data.dataUrl is string && data.dataUrl.size() <= 260000 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSklTemplate(data, schoolId) {
+      return data.keys().hasAll([
+          'schoolId', 'ownerUid', 'headerAlign', 'logoPosition', 'showRegionalLogo',
+          'showSchoolLogo', 'fontFamily', 'marginTopMm', 'marginBottomMm', 'marginLeftMm',
+          'marginRightMm', 'lineHeight', 'documentTitle', 'documentTitleSize',
+          'openingText', 'decisionIntroText', 'closingText', 'bodyFontSize',
+          'showAverageScore', 'showMajor', 'showNotes', 'showStamp', 'showSignature',
+          'headerLines', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'ownerUid', 'headerAlign', 'logoPosition', 'showRegionalLogo',
+          'showSchoolLogo', 'fontFamily', 'marginTopMm', 'marginBottomMm', 'marginLeftMm',
+          'marginRightMm', 'lineHeight', 'documentTitle', 'documentTitleSize',
+          'openingText', 'decisionIntroText', 'closingText', 'bodyFontSize',
+          'showAverageScore', 'showMajor', 'showNotes', 'showStamp', 'showSignature',
+          'headerLines', 'updatedAt'
+        ]) &&
+        data.schoolId == schoolId &&
+        data.ownerUid is string && data.ownerUid.size() >= 2 && data.ownerUid.size() <= 128 &&
+        data.headerAlign in ['left', 'center', 'right'] &&
+        data.logoPosition in ['left', 'right', 'both', 'top'] &&
+        data.showRegionalLogo is bool &&
+        data.showSchoolLogo is bool &&
+        data.fontFamily in ['times', 'arial', 'calibri', 'georgia', 'cambria'] &&
+        isNumber(data.marginTopMm) && data.marginTopMm >= 5 && data.marginTopMm <= 60 &&
+        isNumber(data.marginBottomMm) && data.marginBottomMm >= 5 && data.marginBottomMm <= 60 &&
+        isNumber(data.marginLeftMm) && data.marginLeftMm >= 5 && data.marginLeftMm <= 60 &&
+        isNumber(data.marginRightMm) && data.marginRightMm >= 5 && data.marginRightMm <= 60 &&
+        isNumber(data.lineHeight) && data.lineHeight >= 1.0 && data.lineHeight <= 3.0 &&
+        data.documentTitle is string && data.documentTitle.size() <= 120 &&
+        isNumber(data.documentTitleSize) && data.documentTitleSize >= 8 && data.documentTitleSize <= 32 &&
+        data.openingText is string && data.openingText.size() <= 600 &&
+        data.decisionIntroText is string && data.decisionIntroText.size() <= 400 &&
+        data.closingText is string && data.closingText.size() <= 600 &&
+        isNumber(data.bodyFontSize) && data.bodyFontSize >= 8 && data.bodyFontSize <= 24 &&
+        data.showAverageScore is bool &&
+        data.showMajor is bool &&
+        data.showNotes is bool &&
+        data.showStamp is bool &&
+        data.showSignature is bool &&
+        data.headerLines is list && data.headerLines.size() <= 6 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidStudentFields(data) {
+      return isValidId(data.schoolId) &&
+        isValidId(data.studentId) &&
+        data.ownerUid is string && data.ownerUid.size() >= 2 && data.ownerUid.size() <= 128 &&
+        data.nisn is string && data.nisn.size() >= 1 && data.nisn.size() <= 20 &&
+        data.nis is string && data.nis.size() <= 24 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.className is string && data.className.size() <= 40 &&
+        data.major is string && data.major.size() <= 80 &&
+        data.birthPlace is string && data.birthPlace.size() <= 80 &&
+        data.birthDate is string && data.birthDate.size() <= 20 &&
+        data.examToken is string && data.examToken.size() <= 40 &&
+        data.status in ['LULUS', 'TIDAK LULUS', 'DITUNDA'] &&
+        isNumber(data.averageScore) && data.averageScore >= -1 && data.averageScore <= 100 &&
+        data.sklNumber is string && data.sklNumber.size() <= 80 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.photoUrl is string && data.photoUrl.size() <= 260000 &&
+        data.sklDriveFileId is string && data.sklDriveFileId.size() <= 120 &&
+        data.sklDriveUrl is string && data.sklDriveUrl.size() <= 400 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidStudentDoc(data) {
+      return data.keys().hasAll([
+          'schoolId', 'studentId', 'ownerUid', 'nisn', 'nis', 'name', 'className',
+          'major', 'birthPlace', 'birthDate', 'examToken', 'status', 'averageScore',
+          'sklNumber', 'notes', 'photoUrl', 'sklDriveFileId', 'sklDriveUrl', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'studentId', 'ownerUid', 'nisn', 'nis', 'name', 'className',
+          'major', 'birthPlace', 'birthDate', 'examToken', 'status', 'averageScore',
+          'sklNumber', 'notes', 'photoUrl', 'sklDriveFileId', 'sklDriveUrl', 'updatedAt'
+        ]) &&
+        isValidStudentFields(data);
+    }
+
+    function isValidStudentLookupDoc(data, lookupKey) {
+      return data.keys().hasAll([
+          'lookupKey', 'schoolId', 'studentId', 'ownerUid', 'nisn', 'nis', 'name', 'className',
+          'major', 'birthPlace', 'birthDate', 'examToken', 'status', 'averageScore',
+          'sklNumber', 'notes', 'photoUrl', 'sklDriveFileId', 'sklDriveUrl', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'lookupKey', 'schoolId', 'studentId', 'ownerUid', 'nisn', 'nis', 'name', 'className',
+          'major', 'birthPlace', 'birthDate', 'examToken', 'status', 'averageScore',
+          'sklNumber', 'notes', 'photoUrl', 'sklDriveFileId', 'sklDriveUrl', 'updatedAt'
+        ]) &&
+        data.lookupKey == lookupKey &&
+        isValidStudentFields(data);
+    }
+
+    // --- 1. RBAC Admins Registry (/admins/{uid}) ---
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid);
+      allow update: if isAdmin() && isValidId(uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']) &&
+        incoming().email is string && incoming().email.size() >= 5 && incoming().email.size() <= 160 &&
+        incoming().role in ['super_admin', 'school_admin'];
+      allow delete: if isAdmin();
+    }
+
+    // --- 2. Public Global Config & Appearance (/portal_public/config) ---
+    match /portal_public/{docId} {
+      allow get: if docId == 'config';
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        docId == 'config' &&
+        isValidPortalPublicConfig(incoming());
+
+      allow update: if isVerifiedUser() &&
+        docId == 'config' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'appLogoUrl', 'announcementYear', 'maintenanceMode',
+          'themeId', 'fontId', 'animationId', 'defaultAppsScriptUrl', 'updatedAt'
+        ]) &&
+        isValidPortalPublicConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    // --- 3. Multi-Tenant Schools & Subcollections (/portal_schools/{schoolId}) ---
+    match /portal_schools/{schoolId} {
+      allow get: if isValidId(schoolId) && (
+        existing().status == 'Approved' ||
+        isAdmin() ||
+        isOwner(existing().ownerUid)
+      );
+      allow list: if isAdmin() || (
+        request.query.limit != null &&
+        request.query.limit <= 10 &&
+        resource.data.status == 'Approved'
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(schoolId) &&
+        incoming().schoolId == schoolId &&
+        (incoming().ownerUid == request.auth.uid || isAdmin()) &&
+        isValidPortalSchool(incoming());
+
+      allow update: if isVerifiedUser() &&
+        isValidId(schoolId) &&
+        (isOwner(existing().ownerUid) || isAdmin()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().ownerUid == existing().ownerUid &&
+        isValidPortalSchool(incoming());
+
+      allow delete: if isAdmin();
+
+      // 3A. School Visual Assets (/assets/{logo|regionalLogo|signature|stamp})
+      match /assets/{assetId} {
+        allow get: if isValidId(schoolId) &&
+          assetId in ['logo', 'regionalLogo', 'signature', 'stamp'] &&
+          (isSchoolApproved(schoolId) || isSchoolOwnerOrAdmin(schoolId));
+        allow list: if isValidId(schoolId) && isSchoolOwnerOrAdmin(schoolId);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          assetId in ['logo', 'regionalLogo', 'signature', 'stamp'] &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          isValidSchoolAsset(incoming(), schoolId, assetId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          assetId in ['logo', 'regionalLogo', 'signature', 'stamp'] &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          incoming().schoolId == existing().schoolId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().assetType == existing().assetType &&
+          isValidSchoolAsset(incoming(), schoolId, assetId);
+
+        allow delete: if isValidId(schoolId) && isSchoolOwnerOrAdmin(schoolId);
+      }
+
+      // 3B. School SKL Template (/skl_template/default)
+      match /skl_template/{docId} {
+        allow get: if isValidId(schoolId) &&
+          docId == 'default' &&
+          (isSchoolApproved(schoolId) || isSchoolOwnerOrAdmin(schoolId));
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          docId == 'default' &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          isValidSklTemplate(incoming(), schoolId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          docId == 'default' &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          incoming().schoolId == existing().schoolId &&
+          incoming().ownerUid == existing().ownerUid &&
+          isValidSklTemplate(incoming(), schoolId);
+
+        allow delete: if isAdmin();
+      }
+
+      // 3C. Private Student Records (/students/{studentId})
+      match /students/{studentId} {
+        allow get, list: if isValidId(schoolId) && isSchoolOwnerOrAdmin(schoolId);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          isValidId(studentId) &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          incoming().schoolId == schoolId &&
+          incoming().studentId == studentId &&
+          isValidStudentDoc(incoming());
+
+        allow update: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          isValidId(studentId) &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          incoming().schoolId == existing().schoolId &&
+          incoming().studentId == existing().studentId &&
+          incoming().ownerUid == existing().ownerUid &&
+          isValidStudentDoc(incoming());
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          isValidId(studentId) &&
+          isSchoolOwnerOrAdmin(schoolId);
+      }
+
+      // 3D. Zero-Enumeration SHA-256 Student Verification (/student_lookup/{lookupKey})
+      match /student_lookup/{lookupKey} {
+        allow get: if isValidId(schoolId) &&
+          isValidSha256(lookupKey) &&
+          (isSchoolOpenForStudents(schoolId) || isSchoolOwnerOrAdmin(schoolId));
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          isValidSha256(lookupKey) &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          incoming().schoolId == schoolId &&
+          isValidStudentLookupDoc(incoming(), lookupKey);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          isValidSha256(lookupKey) &&
+          isSchoolOwnerOrAdmin(schoolId) &&
+          incoming().schoolId == existing().schoolId &&
+          incoming().studentId == existing().studentId &&
+          incoming().ownerUid == existing().ownerUid &&
+          isValidStudentLookupDoc(incoming(), lookupKey);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(schoolId) &&
+          isValidSha256(lookupKey) &&
+          isSchoolOwnerOrAdmin(schoolId);
+      }
+    }
+
+    // --- 4. Real-Time Signal Collection (/sync_signals/global) ---
     match /sync_signals/{signalId} {
       allow get: if signalId == 'global';
       allow list: if false;

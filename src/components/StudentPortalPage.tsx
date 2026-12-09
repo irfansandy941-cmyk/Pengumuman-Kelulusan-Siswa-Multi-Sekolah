@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { portalApi } from '../lib/api';
 import { subscribeSyncSignal } from '../lib/firebase';
+import { fetchSchoolBySlugFromCloud, verifyStudentFromCloud } from '../lib/firestoreSync';
 import type { SchoolPublic, StudentRecord } from '../types/portal';
 import { formatReleaseDisplay, getReleaseState } from '../utils/portalLogic';
 import {
@@ -74,9 +75,19 @@ export function StudentPortalPage({ initialSlug, onNavigate }: StudentPortalPage
       if (res.ok && res.school) {
         setSchool(res.school);
         setAuthMode(res.school.loginMethod === 'token' ? 'token' : 'dob');
+      } else {
+        const cloudSchool = await fetchSchoolBySlugFromCloud(slug);
+        if (cloudSchool) {
+          setSchool(cloudSchool);
+          setAuthMode(cloudSchool.loginMethod === 'token' ? 'token' : 'dob');
+        }
       }
     } catch {
-      // Keep current state cleanly if offline
+      const cloudSchool = await fetchSchoolBySlugFromCloud(slug).catch(() => null);
+      if (cloudSchool) {
+        setSchool(cloudSchool);
+        setAuthMode(cloudSchool.loginMethod === 'token' ? 'token' : 'dob');
+      }
     }
   }, []);
 
@@ -101,16 +112,32 @@ export function StudentPortalPage({ initialSlug, onNavigate }: StudentPortalPage
       try {
         const res = await portalApi.getSchoolBySlug(slug);
         if (!active) return;
-        if (!res.ok || !res.school) {
-          setSchool(null);
-          setLoadError('Tautan halaman cek kelulusan sekolah tidak ditemukan.');
+        if (res.ok && res.school) {
+          setSchool(res.school);
+          lastSyncRef.current = res.school.updatedAt || new Date().toISOString();
+          setAuthMode(res.school.loginMethod === 'token' ? 'token' : 'dob');
           return;
         }
-        setSchool(res.school);
-        lastSyncRef.current = res.school.updatedAt || new Date().toISOString();
-        setAuthMode(res.school.loginMethod === 'token' ? 'token' : 'dob');
+        const cloudSchool = await fetchSchoolBySlugFromCloud(slug);
+        if (!active) return;
+        if (cloudSchool) {
+          setSchool(cloudSchool);
+          lastSyncRef.current = cloudSchool.updatedAt || new Date().toISOString();
+          setAuthMode(cloudSchool.loginMethod === 'token' ? 'token' : 'dob');
+          return;
+        }
+        setSchool(null);
+        setLoadError('Tautan halaman cek kelulusan sekolah tidak ditemukan.');
       } catch (err) {
         if (!active) return;
+        const cloudSchool = await fetchSchoolBySlugFromCloud(slug).catch(() => null);
+        if (!active) return;
+        if (cloudSchool) {
+          setSchool(cloudSchool);
+          lastSyncRef.current = cloudSchool.updatedAt || new Date().toISOString();
+          setAuthMode(cloudSchool.loginMethod === 'token' ? 'token' : 'dob');
+          return;
+        }
         setSchool(null);
         setLoadError(
           err instanceof Error ? err.message : 'Halaman pengumuman sekolah tidak ditemukan.',
@@ -123,7 +150,6 @@ export function StudentPortalPage({ initialSlug, onNavigate }: StudentPortalPage
     void load();
 
     // Signal-only real-time listener (Firestore sync_signals/global + BroadcastChannel)
-    // Fetches complete fresh school data from backend so base64 logos & unlock status are NEVER overwritten/stripped.
     const unsubscribe = subscribeSyncSignal(() => {
       if (!active) return;
       void refreshSchoolSilent(slug);
@@ -174,12 +200,22 @@ export function StudentPortalPage({ initialSlug, onNavigate }: StudentPortalPage
     setSubmitting(true);
     const startedAt = Date.now();
     try {
-      const resp = await portalApi.verifyStudent({
+      let resp = await portalApi.verifyStudent({
         schoolId: school.schoolId,
         identifier: identifier.trim(),
         birthDate: useToken ? undefined : birthDate.trim(),
         examToken: useToken ? examToken.trim() : undefined,
       });
+
+      // Cross-device Netlify fallback: if local static store doesn't have the school, verify via Firestore SHA-256 lookup
+      if (!resp.ok && resp.reason === 'not_found') {
+        resp = await verifyStudentFromCloud(
+          school,
+          identifier.trim(),
+          useToken ? undefined : birthDate.trim(),
+          useToken ? examToken.trim() : undefined,
+        );
+      }
 
       if (!resp.ok || !resp.student || !resp.school) {
         if (resp.school) {

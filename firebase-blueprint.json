@@ -1,30 +1,321 @@
 {
   "entities": {
-    "SyncSignal": {
-      "title": "SyncSignal",
-      "description": "Lightweight cross-device real-time invalidation signal. Carries no PII or application records; triggers clients to pull fresh deltas from the backend API.",
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized platform administrator record mapped by Firebase Auth UID.",
       "type": "object",
       "properties": {
-        "last_updated": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the latest backend mutation."
-        },
+        "uid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["super_admin", "school_admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "PortalPublicConfig": {
+      "title": "PortalPublicConfig",
+      "description": "Public cross-device platform configuration including global theme, font, background animation, app logo, and academic year.",
+      "type": "object",
+      "properties": {
+        "appLogoUrl": { "type": "string", "maxLength": 260000 },
+        "announcementYear": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "maintenanceMode": { "type": "boolean" },
+        "themeId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "fontId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "animationId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "defaultAppsScriptUrl": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "appLogoUrl",
+        "announcementYear",
+        "maintenanceMode",
+        "themeId",
+        "fontId",
+        "animationId",
+        "defaultAppsScriptUrl",
+        "updatedAt"
+      ]
+    },
+    "PortalSchool": {
+      "title": "PortalSchool",
+      "description": "Tenant-isolated public school profile and announcement release state (strictly excludes admin passwords and credentials).",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "jenjang": { "type": "string", "enum": ["SD/MI", "SMP/MTs", "SMA/MA", "SMK"] },
+        "npsn": { "type": "string", "minLength": 4, "maxLength": 12 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 100 },
+        "province": { "type": "string", "maxLength": 100 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "principalNip": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Suspended"] },
+        "timezone": { "type": "string", "enum": ["WIB", "WITA", "WIT"] },
+        "releaseAt": { "type": "string", "maxLength": 40 },
+        "isReleaseLocked": { "type": "boolean" },
+        "loginMethod": { "type": "string", "enum": ["dob", "token", "both"] },
+        "sklMode": { "type": "string", "enum": ["auto", "drive"] },
+        "sklDriveFolderUrl": { "type": "string", "maxLength": 400 },
+        "letterHeaderTitle": { "type": "string", "maxLength": 180 },
+        "letterHeaderSubtitle": { "type": "string", "maxLength": 240 },
+        "letterNumberPrefix": { "type": "string", "maxLength": 80 },
+        "letterCity": { "type": "string", "maxLength": 100 },
+        "signerTitle": { "type": "string", "maxLength": 100 },
+        "passMessage": { "type": "string", "maxLength": 500 },
+        "failMessage": { "type": "string", "maxLength": 500 },
+        "pendingMessage": { "type": "string", "maxLength": 500 },
+        "ownerUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolId",
+        "slug",
+        "name",
+        "jenjang",
+        "npsn",
+        "address",
+        "city",
+        "province",
+        "principalName",
+        "principalNip",
+        "status",
+        "timezone",
+        "releaseAt",
+        "isReleaseLocked",
+        "loginMethod",
+        "sklMode",
+        "sklDriveFolderUrl",
+        "letterHeaderTitle",
+        "letterHeaderSubtitle",
+        "letterNumberPrefix",
+        "letterCity",
+        "signerTitle",
+        "passMessage",
+        "failMessage",
+        "pendingMessage",
+        "ownerUid",
+        "updatedAt"
+      ]
+    },
+    "SchoolAsset": {
+      "title": "SchoolAsset",
+      "description": "Bounded visual asset document (logo, regionalLogo, signature, or stamp) stored in a subcollection to keep parent documents fast.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "assetType": { "type": "string", "enum": ["logo", "regionalLogo", "signature", "stamp"] },
+        "dataUrl": { "type": "string", "maxLength": 260000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "ownerUid", "assetType", "dataUrl", "updatedAt"]
+    },
+    "SklTemplate": {
+      "title": "SklTemplate",
+      "description": "Customizable SKL letterhead, typography, margins, and body text configuration per school.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "headerAlign": { "type": "string", "enum": ["left", "center", "right"] },
+        "logoPosition": { "type": "string", "enum": ["left", "right", "both", "top"] },
+        "showRegionalLogo": { "type": "boolean" },
+        "showSchoolLogo": { "type": "boolean" },
+        "fontFamily": { "type": "string", "enum": ["times", "arial", "calibri", "georgia", "cambria"] },
+        "marginTopMm": { "type": "number" },
+        "marginBottomMm": { "type": "number" },
+        "marginLeftMm": { "type": "number" },
+        "marginRightMm": { "type": "number" },
+        "lineHeight": { "type": "number" },
+        "documentTitle": { "type": "string", "maxLength": 120 },
+        "documentTitleSize": { "type": "number" },
+        "openingText": { "type": "string", "maxLength": 600 },
+        "decisionIntroText": { "type": "string", "maxLength": 400 },
+        "closingText": { "type": "string", "maxLength": 600 },
+        "bodyFontSize": { "type": "number" },
+        "showAverageScore": { "type": "boolean" },
+        "showMajor": { "type": "boolean" },
+        "showNotes": { "type": "boolean" },
+        "showStamp": { "type": "boolean" },
+        "showSignature": { "type": "boolean" },
+        "headerLines": { "type": "array", "maxItems": 6 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolId",
+        "ownerUid",
+        "headerAlign",
+        "logoPosition",
+        "showRegionalLogo",
+        "showSchoolLogo",
+        "fontFamily",
+        "marginTopMm",
+        "marginBottomMm",
+        "marginLeftMm",
+        "marginRightMm",
+        "lineHeight",
+        "documentTitle",
+        "documentTitleSize",
+        "openingText",
+        "decisionIntroText",
+        "closingText",
+        "bodyFontSize",
+        "showAverageScore",
+        "showMajor",
+        "showNotes",
+        "showStamp",
+        "showSignature",
+        "headerLines",
+        "updatedAt"
+      ]
+    },
+    "StudentGraduationRecord": {
+      "title": "StudentGraduationRecord",
+      "description": "Tenant-isolated student graduation record accessible only by the owning school admin or super admin.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "studentId": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "ownerUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "nisn": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "nis": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "className": { "type": "string", "maxLength": 40 },
+        "major": { "type": "string", "maxLength": 80 },
+        "birthPlace": { "type": "string", "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "examToken": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["LULUS", "TIDAK LULUS", "DITUNDA"] },
+        "averageScore": { "type": "number" },
+        "sklNumber": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "photoUrl": { "type": "string", "maxLength": 260000 },
+        "sklDriveFileId": { "type": "string", "maxLength": 120 },
+        "sklDriveUrl": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolId",
+        "studentId",
+        "ownerUid",
+        "nisn",
+        "nis",
+        "name",
+        "className",
+        "major",
+        "birthPlace",
+        "birthDate",
+        "examToken",
+        "status",
+        "averageScore",
+        "sklNumber",
+        "notes",
+        "photoUrl",
+        "sklDriveFileId",
+        "sklDriveUrl",
+        "updatedAt"
+      ]
+    },
+    "StudentLookupRecord": {
+      "title": "StudentLookupRecord",
+      "description": "Zero-enumeration SHA-256 keyed student verification document. Listing is permanently denied; get requires exact 64-hex hash and unlocked school release status.",
+      "type": "object",
+      "properties": {
+        "lookupKey": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "schoolId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "studentId": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "ownerUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "nisn": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "nis": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "className": { "type": "string", "maxLength": 40 },
+        "major": { "type": "string", "maxLength": 80 },
+        "birthPlace": { "type": "string", "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "examToken": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["LULUS", "TIDAK LULUS", "DITUNDA"] },
+        "averageScore": { "type": "number" },
+        "sklNumber": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "photoUrl": { "type": "string", "maxLength": 260000 },
+        "sklDriveFileId": { "type": "string", "maxLength": 120 },
+        "sklDriveUrl": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "lookupKey",
+        "schoolId",
+        "studentId",
+        "ownerUid",
+        "nisn",
+        "nis",
+        "name",
+        "className",
+        "major",
+        "birthPlace",
+        "birthDate",
+        "examToken",
+        "status",
+        "averageScore",
+        "sklNumber",
+        "notes",
+        "photoUrl",
+        "sklDriveFileId",
+        "sklDriveUrl",
+        "updatedAt"
+      ]
+    },
+    "SyncSignal": {
+      "title": "SyncSignal",
+      "description": "Lightweight cross-device real-time invalidation signal carrying no PII.",
+      "type": "object",
+      "properties": {
+        "last_updated": { "type": "string", "format": "date-time" },
         "updated_by": {
           "type": "string",
           "minLength": 3,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Ephemeral device session identifier so the originating browser ignores its own signal."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         }
       },
       "required": ["last_updated", "updated_by"]
     }
   },
   "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized platform administrators (RBAC registry)."
+    },
+    "/portal_public/{docId}": {
+      "schema": { "$ref": "#/entities/PortalPublicConfig" },
+      "description": "Singleton public configuration (/portal_public/config) for cross-device theme, font, animation, and app logo sync."
+    },
+    "/portal_schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/PortalSchool" },
+      "description": "Tenant-isolated school metadata and announcement release gates."
+    },
+    "/portal_schools/{schoolId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/SchoolAsset" },
+      "description": "School visual assets (logo, regionalLogo, signature, stamp)."
+    },
+    "/portal_schools/{schoolId}/skl_template/{docId}": {
+      "schema": { "$ref": "#/entities/SklTemplate" },
+      "description": "Per-school SKL letterhead & typography template (/skl_template/default)."
+    },
+    "/portal_schools/{schoolId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentGraduationRecord" },
+      "description": "Private school-owned student graduation records."
+    },
+    "/portal_schools/{schoolId}/student_lookup/{lookupKey}": {
+      "schema": { "$ref": "#/entities/StudentLookupRecord" },
+      "description": "Zero-enumeration SHA-256 student verification lookup."
+    },
     "/sync_signals/{signalId}": {
       "schema": { "$ref": "#/entities/SyncSignal" },
-      "description": "Single global signal document (/sync_signals/global) for real-time cross-device delta sync notifications."
+      "description": "Single global invalidation signal (/sync_signals/global)."
     }
   }
 }

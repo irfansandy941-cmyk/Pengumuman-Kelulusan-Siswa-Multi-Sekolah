@@ -1,4 +1,7 @@
 import type {
+  AppFontId,
+  AppThemeId,
+  BgAnimationId,
   DeltaSyncResponse,
   PlatformGlobalConfig,
   PublicVerificationResponse,
@@ -10,12 +13,21 @@ import type {
   SyncAuditLog,
 } from '../types/portal';
 import { emitSyncSignal } from './firebase';
+import {
+  mirrorSchoolToCloud,
+  savePortalPublicConfigToCloud,
+} from './firestoreSync';
 import { handleLocalFallbackRequest } from './localPortalBackend';
 
 let forceStaticFallback = false;
 
-async function requestJson<T>(url: string, options: RequestInit = {}, bearerToken?: string | null): Promise<T> {
-  if (forceStaticFallback) {
+async function requestJson<T>(
+  url: string,
+  options: RequestInit = {},
+  bearerToken?: string | null,
+  bypassStaticCache = false,
+): Promise<T> {
+  if (forceStaticFallback && !bypassStaticCache) {
     return handleLocalFallbackRequest<T>(url, options, bearerToken);
   }
 
@@ -31,14 +43,13 @@ async function requestJson<T>(url: string, options: RequestInit = {}, bearerToke
   try {
     resp = await fetch(url, { ...options, headers });
   } catch {
-    forceStaticFallback = true;
+    if (!bypassStaticCache) forceStaticFallback = true;
     return handleLocalFallbackRequest<T>(url, options, bearerToken);
   }
 
   const contentType = resp.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
-    // On Netlify static deployments without functions, /api/* redirects to index.html -> switch to local fallback
-    forceStaticFallback = true;
+    if (!bypassStaticCache) forceStaticFallback = true;
     return handleLocalFallbackRequest<T>(url, options, bearerToken);
   }
 
@@ -50,8 +61,7 @@ async function requestJson<T>(url: string, options: RequestInit = {}, bearerToke
   };
 
   if (resp.status === 503 && data && typeof data === 'object' && data.fallback === true) {
-    // Netlify Function present but PostgreSQL env vars not configured yet -> seamless local fallback
-    forceStaticFallback = true;
+    if (!bypassStaticCache) forceStaticFallback = true;
     return handleLocalFallbackRequest<T>(url, options, bearerToken);
   }
 
@@ -74,9 +84,29 @@ async function mutateAndSignal<T>(
 export const portalApi = {
   // Public & Delta Sync
   getPublicConfig: () =>
-    requestJson<{ ok: boolean; appLogoUrl: string; announcementYear: string; maintenanceMode: boolean }>(
-      '/api/public/config',
-    ),
+    requestJson<{
+      ok: boolean;
+      appLogoUrl: string;
+      announcementYear: string;
+      maintenanceMode: boolean;
+      themeId?: AppThemeId;
+      fontId?: AppFontId;
+      animationId?: BgAnimationId;
+      updatedAt?: string;
+    }>('/api/public/config'),
+
+  updateAppearance: async (
+    token: string,
+    appearance: { themeId: AppThemeId; fontId: AppFontId; animationId: BgAnimationId },
+  ) => {
+    const res = await mutateAndSignal<{ ok: boolean; globalConfig: PlatformGlobalConfig }>(
+      '/api/appearance',
+      { method: 'PUT', body: JSON.stringify(appearance) },
+      token,
+    );
+    void savePortalPublicConfigToCloud(res.globalConfig || appearance);
+    return res;
+  },
 
   getApprovedSchools: () =>
     requestJson<{ ok: boolean; announcementYear: string; schools: SchoolPublic[] }>('/api/public/schools'),
@@ -105,11 +135,17 @@ export const portalApi = {
       body: JSON.stringify(payload),
     }),
 
-  registerSchool: (payload: Record<string, unknown>) =>
-    mutateAndSignal<{ ok: boolean; school: SchoolPublic; message: string }>('/api/public/register-school', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+  registerSchool: async (payload: Record<string, unknown>) => {
+    const res = await mutateAndSignal<{ ok: boolean; school: SchoolPublic; message: string }>(
+      '/api/public/register-school',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+    if (res.school) void mirrorSchoolToCloud(res.school);
+    return res;
+  },
 
   // School Admin Auth & Operations
   loginSchoolAdmin: (emailOrNpsn: string, password: string) =>
@@ -168,12 +204,15 @@ export const portalApi = {
       token,
     ),
 
-  updateSchoolSettings: (token: string, settings: Record<string, unknown>) =>
-    mutateAndSignal<{ ok: boolean; school: SchoolWithAdmin }>(
+  updateSchoolSettings: async (token: string, settings: Record<string, unknown>) => {
+    const res = await mutateAndSignal<{ ok: boolean; school: SchoolWithAdmin }>(
       '/api/school-admin/settings',
       { method: 'PUT', body: JSON.stringify(settings) },
       token,
-    ),
+    );
+    if (res.school) void mirrorSchoolToCloud(res.school);
+    return res;
+  },
 
   syncDrivePhotos: (
     token: string,
@@ -251,19 +290,25 @@ export const portalApi = {
       syncLogs: SyncAuditLog[];
     }>('/api/super-admin/overview', { method: 'GET' }, token),
 
-  updateSchoolStatus: (token: string, schoolId: string, status: SchoolStatus) =>
-    mutateAndSignal<{ ok: boolean; school: SchoolWithAdmin }>(
+  updateSchoolStatus: async (token: string, schoolId: string, status: SchoolStatus) => {
+    const res = await mutateAndSignal<{ ok: boolean; school: SchoolWithAdmin }>(
       `/api/super-admin/schools/${encodeURIComponent(schoolId)}/status`,
       { method: 'PATCH', body: JSON.stringify({ status }) },
       token,
-    ),
+    );
+    if (res.school) void mirrorSchoolToCloud(res.school);
+    return res;
+  },
 
-  updateSchoolBySuperAdmin: (token: string, schoolId: string, payload: Record<string, unknown>) =>
-    mutateAndSignal<{ ok: boolean; message: string; school: SchoolWithAdmin }>(
+  updateSchoolBySuperAdmin: async (token: string, schoolId: string, payload: Record<string, unknown>) => {
+    const res = await mutateAndSignal<{ ok: boolean; message: string; school: SchoolWithAdmin }>(
       `/api/super-admin/schools/${encodeURIComponent(schoolId)}`,
       { method: 'PUT', body: JSON.stringify(payload) },
       token,
-    ),
+    );
+    if (res.school) void mirrorSchoolToCloud(res.school);
+    return res;
+  },
 
   deleteSchoolBySuperAdmin: (token: string, schoolId: string) =>
     mutateAndSignal<{ ok: boolean; message: string }>(
@@ -279,17 +324,22 @@ export const portalApi = {
       token,
     ),
 
-  updateGlobalConfig: (token: string, config: Partial<PlatformGlobalConfig>) =>
-    mutateAndSignal<{ ok: boolean; globalConfig: PlatformGlobalConfig }>(
+  updateGlobalConfig: async (token: string, config: Partial<PlatformGlobalConfig>) => {
+    const res = await mutateAndSignal<{ ok: boolean; globalConfig: PlatformGlobalConfig }>(
       '/api/super-admin/global-config',
       { method: 'PUT', body: JSON.stringify(config) },
       token,
-    ),
+    );
+    if (res.globalConfig) void savePortalPublicConfigToCloud(res.globalConfig);
+    return res;
+  },
 
+  // Always try live server / Netlify Function proxy first (even if DB env vars are unset)
   testAppsScriptConnection: (token: string, appsScriptUrl: string) =>
     requestJson<{ ok: boolean; remoteResponse: unknown }>(
       '/api/super-admin/test-apps-script',
       { method: 'POST', body: JSON.stringify({ appsScriptUrl }) },
       token,
+      true,
     ),
 };
